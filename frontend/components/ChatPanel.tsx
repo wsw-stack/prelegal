@@ -3,16 +3,17 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { ChatError, sendChat, type ChatMessage } from "@/lib/chat/api";
-import type { NdaData } from "@/lib/nda/types";
+import type { DocumentState } from "@/lib/documents/state";
 import { input } from "@/lib/ui";
 
 /** Shown first, but not sent: the backend's instructions already set up the conversation. */
 export const GREETING =
-  "Hi! I'll help you draft your Mutual NDA. To start, which two companies are entering into the agreement?";
+  "Hi! I'll help you draft a legal agreement. What kind of document do you need? For example an NDA, a cloud service agreement, or a data processing agreement.";
 
 type Props = {
-  data: NdaData;
-  onFieldsChange: (fields: NdaData) => void;
+  state: DocumentState;
+  /** Called with the new document state after each assistant reply. */
+  onTurn: (state: DocumentState) => void;
 };
 
 function Bubble({ message }: { message: ChatMessage }) {
@@ -31,12 +32,13 @@ function Bubble({ message }: { message: ChatMessage }) {
 }
 
 /** A chat with the AI assistant, which fills in the document as the user answers. */
-export function ChatPanel({ data, onFieldsChange }: Props) {
+export function ChatPanel({ state, onTurn }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     // Optional call: jsdom has no scrollIntoView.
@@ -54,9 +56,9 @@ export function ChatPanel({ data, onFieldsChange }: Props) {
     setError(null);
     setPending(true);
     try {
-      const turn = await sendChat(history, data);
+      const turn = await sendChat(history, state);
       setMessages([...history, { role: "assistant", content: turn.reply }]);
-      onFieldsChange(turn.fields);
+      onTurn({ documentId: turn.documentId, nda: turn.nda, values: turn.values });
     } catch (err) {
       if (!(err instanceof ChatError)) console.error(err);
       // Take the message back out and return it to the input, so the user can resend it.
@@ -65,6 +67,8 @@ export function ChatPanel({ data, onFieldsChange }: Props) {
       setError(err instanceof ChatError ? err.message : "Something went wrong. Please try again.");
     } finally {
       setPending(false);
+      // Clicking Send moves focus to the disabled button, so hand it back for the next answer.
+      inputRef.current?.focus();
     }
   }
 
@@ -97,6 +101,7 @@ export function ChatPanel({ data, onFieldsChange }: Props) {
         )}
         <div className="flex items-end gap-2">
           <textarea
+            ref={inputRef}
             aria-label="Message"
             className={`${input} resize-none`}
             rows={2}

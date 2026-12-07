@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { initialState } from "@/lib/documents/state";
 import { defaultNdaData } from "@/lib/nda/types";
 
 import { ChatError, sendChat, type ChatMessage } from "./api";
@@ -16,20 +17,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("sendChat", () => {
   it("posts the conversation and current fields to /api/chat", async () => {
-    const fetch = stubFetch(200, { reply: "Hi", fields: defaultNdaData });
-    await sendChat(messages, defaultNdaData);
+    const fetch = stubFetch(200, { reply: "Hi", documentId: null, nda: defaultNdaData, values: {} });
+    await sendChat(messages, initialState);
 
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("/api/chat");
     expect(init.method).toBe("POST");
     expect(init.headers).toEqual({ "Content-Type": "application/json" });
-    expect(JSON.parse(init.body)).toEqual({ messages, fields: defaultNdaData });
+    expect(JSON.parse(init.body)).toEqual({ messages, ...initialState });
   });
 
-  it("returns the reply and the updated fields", async () => {
-    const fields = { ...defaultNdaData, governingLaw: "Delaware" };
-    stubFetch(200, { reply: "Noted.", fields });
-    await expect(sendChat(messages, defaultNdaData)).resolves.toEqual({ reply: "Noted.", fields });
+  it("returns the reply, the chosen document and the updated fields", async () => {
+    const turn = { reply: "Noted.", documentId: "pilot-agreement", nda: defaultNdaData, values: { Provider: "Acme" } };
+    stubFetch(200, turn);
+    await expect(sendChat(messages, initialState)).resolves.toEqual(turn);
   });
 
   it.each([
@@ -37,21 +38,21 @@ describe("sendChat", () => {
     [502, "The AI assistant didn't respond. Please try again."],
   ])("uses the server's message for a %i", async (status, detail) => {
     stubFetch(status, { detail });
-    await expect(sendChat(messages, defaultNdaData)).rejects.toThrow(new ChatError(detail));
+    await expect(sendChat(messages, initialState)).rejects.toThrow(new ChatError(detail));
   });
 
   it("falls back to a generic message when there is no readable detail", async () => {
     stubFetch(422, { detail: [{ msg: "Field required" }] });
-    await expect(sendChat(messages, defaultNdaData)).rejects.toThrow("Something went wrong. Please try again.");
+    await expect(sendChat(messages, initialState)).rejects.toThrow("Something went wrong. Please try again.");
   });
 
   it("reports a network failure", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
-    await expect(sendChat(messages, defaultNdaData)).rejects.toThrow("Could not reach the server.");
+    await expect(sendChat(messages, initialState)).rejects.toThrow("Could not reach the server.");
   });
 
   it("rejects a response without a reply and fields", async () => {
     stubFetch(200, { reply: "Hi" });
-    await expect(sendChat(messages, defaultNdaData)).rejects.toBeInstanceOf(ChatError);
+    await expect(sendChat(messages, initialState)).rejects.toBeInstanceOf(ChatError);
   });
 });
