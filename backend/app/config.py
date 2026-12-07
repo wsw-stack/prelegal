@@ -17,3 +17,6 @@ LLM_MODEL = "openrouter/openai/gpt-oss-120b"
 # Route to Cerebras as the inference provider.
 LLM_EXTRA_BODY = {"provider": {"order": ["cerebras"]}}
 LLM_TIMEOUT_SECONDS = 60
+
+# The Common Paper agreements and their catalog.json.
+TEMPLATES_DIR = Path(os.getenv("PRELEGAL_TEMPLATES_DIR", REPO_ROOT / "templates"))

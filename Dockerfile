@@ -16,6 +16,8 @@ WORKDIR /app/backend
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY backend/ ./
+# The chat reads the template catalog at runtime.
+COPY templates/ /app/templates/
 COPY --from=frontend /app/frontend/out /app/static
 ENV PRELEGAL_STATIC_DIR=/app/static \
     PRELEGAL_DB_PATH=/app/data/prelegal.db \

@@ -1,9 +1,7 @@
-from datetime import date
-
 import pytest
 from pydantic import ValidationError
 
-from app.nda import NdaChatTurn, NdaFields, system_prompt
+from app.nda import NdaFields, missing_fields
 from tests.nda_data import nda_fields
 
 
@@ -54,16 +52,14 @@ def test_requires_exactly_two_parties(count):
         NdaFields.model_validate(nda_fields(parties=[party] * count))
 
 
-def test_parses_a_model_reply_from_json():
-    turn = NdaChatTurn.model_validate_json(
-        '{"reply": "Got it.", "fields": %s}' % NdaFields.model_validate(nda_fields(mndaTermYears=500)).model_dump_json(by_alias=True)
-    )
-    assert turn.reply == "Got it."
-    assert turn.fields.mnda_term_years == 99
+def test_missing_fields_lists_what_the_user_still_has_to_give():
+    assert missing_fields(NdaFields.model_validate(nda_fields())) == [
+        "effective date", "governing law", "jurisdiction",
+        *(f"party {n} {label}" for n in (1, 2) for label in ("company", "signatory name", "signatory title", "notice address")),
+    ]
 
 
-def test_system_prompt_embeds_today_and_current_fields():
-    fields = NdaFields.model_validate(nda_fields(governingLaw="Delaware"))
-    prompt = system_prompt(fields, today=date(2026, 11, 15))
-    assert "Today's date is 2026-11-15." in prompt
-    assert '"governingLaw": "Delaware"' in prompt
+def test_missing_fields_is_empty_when_complete():
+    party = {"name": "A", "title": "CEO", "company": "Acme", "noticeAddress": "a@b.co"}
+    fields = nda_fields(effectiveDate="2026-11-15", governingLaw="Delaware", jurisdiction="Delaware", parties=[party, party])
+    assert missing_fields(NdaFields.model_validate(fields)) == []
